@@ -1,5 +1,6 @@
 from functools import partial
 from typing import Any
+from types import ModuleType
 
 import pytest
 
@@ -134,8 +135,8 @@ class TestContainsCommand:
         registry = {}
         monkeypatch.setattr(ct, "command_registry", registry)
 
-        wrapper = ct.command(["dummy", "function"])
-        wrapper(dummy_function)
+        command = ct.command(["dummy", "function"])
+        command(dummy_function)
 
         assert ct.contains_command(dummy_function)
         assert not ct.contains_command(dummy_not_in_command_registry)
@@ -235,3 +236,13 @@ class TestTrieNode:
         for k, v in metadata.trienode_properties():
             assert hasattr(node, k)
             assert getattr(node, k) == v
+
+def create_dummy_module() -> ModuleType:
+    module = ModuleType("dummy_module")
+
+    @ct.command(["module", "dummy"])
+    def dummy_module_function(): ...
+
+    module.__dict__["dummy_module_function"] = dummy_module_function
+
+    return module

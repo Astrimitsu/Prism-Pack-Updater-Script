@@ -3,6 +3,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import partial, partialmethod
 from inspect import Signature, getdoc, getmembers_static, signature
+from types import ModuleType
 from typing import Any
 
 
@@ -20,7 +21,7 @@ class CommandMetadata:
         yield from ((k, v) for k, v in vars(self).items() if k != "path")
 
 
-command_registry: dict[Callable, CommandMetadata] = {}
+command_registry: dict[Callable | type | ModuleType, CommandMetadata] = {}
 
 
 class TrieNode:
@@ -88,6 +89,17 @@ def _parse_helptext(
     return cmd_desc, cmd_help
 
 
+def _validate_command(obj: object, path):
+    if obj in command_registry:
+        raise ValueError(f"Object {obj} is already registered")
+
+    for path_part in path:
+        if not path_part:
+            raise ValueError(f"Command path {path} contains an empty string")
+        if any(char.isspace() for char in path_part):
+            raise ValueError(f"Command path {path} contains a whitespace character")
+
+
 def namespace(
     path: Sequence[str], *, desc: str | None = None, help: str | None = None
 ) -> Callable:
@@ -105,15 +117,11 @@ def namespace(
           Pulled from docstring if not provided, if the class has one.
         help: Help text to be associated with the namespace.
           Pulled from docstring if not provided, if the class has one.
-
     """
 
     def decorator(cls: type):
-        if cls in command_registry:
-            raise ValueError(f"Class {cls.__name__} is already registered")
 
-        if not all(path_part.strip() for path_part in path):
-            raise ValueError(f"Command path {path} contains an empty string")
+        _validate_command(cls, path)
 
         cmd_desc, cmd_help = _parse_helptext(cls, desc, help)
         metadata: CommandMetadata = CommandMetadata(tuple(path), cmd_desc, cmd_help)
@@ -122,7 +130,41 @@ def namespace(
 
     return decorator
 
-type FunctionOrDescriptor = Callable[..., Any] | classmethod[Any, Any, Any] | staticmethod[Any, Any]
+
+def module_namespace(
+    mod: ModuleType,
+    path: Sequence[str],
+    *,
+    desc: str | None = None,
+    help: str | None = None,
+) -> None:
+    """Defines a command namespace for a command-containing module.
+
+    The passed module is added to an internal command registry,
+    prepending all commands within the module with the specified path.
+
+    Note: Using a namespace is optional; modules can be
+    registered without one.
+
+    Args:
+        mod: A module containing commands.
+        path: A sequence of strings, with each index representing a subcommand.
+        desc: A short description of the namespace.
+          Pulled from docstring if not provided, if the module has one.
+        help: Help text to be associated with the namespace.
+          Pulled from docstring if not provided, if the module has one.
+    """
+    _validate_command(mod, path)
+
+    cmd_desc, cmd_help = _parse_helptext(mod, desc, help)
+    metadata: CommandMetadata = CommandMetadata(tuple(path), cmd_desc, cmd_help)
+    command_registry[mod] = metadata
+
+
+type FunctionOrDescriptor = Callable[..., Any] | classmethod[
+    Any, Any, Any
+] | staticmethod[Any, Any]
+
 
 def command[F: FunctionOrDescriptor](
     path: Sequence[str],
@@ -153,12 +195,9 @@ def command[F: FunctionOrDescriptor](
     def decorator(fn: F) -> F:
 
         unwrapped = _unwrap_function(fn)
-        if unwrapped in command_registry:
-            raise ValueError(f"Function {unwrapped!r} is already registered")
 
-        if not any(path_part.strip() for path_part in path):
-            raise ValueError(f"Command path {path} contains an empty string")
-        
+        _validate_command(unwrapped, path)
+
         cmd_desc, cmd_help = _parse_helptext(fn, desc, help)
 
         metadata: CommandMetadata = CommandMetadata(
@@ -180,8 +219,8 @@ def contains_command(fn: Callable) -> bool:
 
 
 def _unwrap_function(fn: FunctionOrDescriptor) -> Callable:
-    """(Hopefully) cleanly handles functions inside of descriptor objects
-    (ie: @classmethod, @staticmethod) to extract the function inside."""
+    """Extracts the functions inside of descriptor objects
+    (ie: @classmethod, @staticmethod)"""
     unwrapped: Any = fn
     seen = set()
 
@@ -208,7 +247,7 @@ def _bind_method(fn: Callable, instance: Any):
 
     cls = instance if isinstance(instance, type) else type(instance)
     if isinstance(instance, type) and not isinstance(fn, classmethod):
-        return fn 
+        return fn
     return fn.__get__(instance, cls)
 
 
