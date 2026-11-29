@@ -3,6 +3,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import partial, partialmethod
 from inspect import Signature, getdoc, getmembers_static, signature
+from sys import modules
 from types import ModuleType
 from typing import Any
 
@@ -132,7 +133,7 @@ def namespace(
 
 
 def module_namespace(
-    mod: ModuleType,
+    mod: ModuleType | str,
     path: Sequence[str],
     *,
     desc: str | None = None,
@@ -147,18 +148,22 @@ def module_namespace(
     registered without one.
 
     Args:
-        mod: A module containing commands.
+        mod: A module or string module name containing commands
         path: A sequence of strings, with each index representing a subcommand.
         desc: A short description of the namespace.
           Pulled from docstring if not provided, if the module has one.
         help: Help text to be associated with the namespace.
           Pulled from docstring if not provided, if the module has one.
     """
-    _validate_command(mod, path)
-
-    cmd_desc, cmd_help = _parse_helptext(mod, desc, help)
+    try:
+        module = mod if isinstance(mod, ModuleType) else modules[mod]
+    except KeyError:
+        raise ValueError(f"{mod!r} is not a loaded Python module.") from None
+    
+    _validate_command(module, path)
+    cmd_desc, cmd_help = _parse_helptext(module, desc, help)
     metadata: CommandMetadata = CommandMetadata(tuple(path), cmd_desc, cmd_help)
-    command_registry[mod] = metadata
+    command_registry[module] = metadata
 
 
 type FunctionOrDescriptor = Callable[..., Any] | classmethod[
