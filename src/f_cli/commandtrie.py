@@ -80,7 +80,8 @@ class TrieNode:
 def _parse_helptext(
     obj: object, desc: str | None, help: str | None
 ) -> tuple[str | None, str | None]:
-    text: str | None = help or getdoc(obj)
+    unwrapped = _unwrap_function(obj)
+    text: str | None = help or getdoc(unwrapped)
     if not text:
         return desc or None, None
 
@@ -101,9 +102,15 @@ def _validate_command(obj: object, path):
             raise ValueError(f"Command path {path} contains a whitespace character")
 
 
-def namespace(
-    path: Sequence[str], *, desc: str | None = None, help: str | None = None
-) -> Callable:
+def _get_command_path(path: str | Sequence[str]) -> tuple[str, ...]:
+    if isinstance(path, str):
+        return (path,)
+    return tuple(path)
+
+
+def namespace[T: type](
+    path: Sequence[str] | str, *, desc: str | None = None, help: str | None = None
+) -> Callable[[T], T]:
     """Defines a command namespace for a container class.
 
     The decorated class is added to an internal command registry,
@@ -113,19 +120,22 @@ def namespace(
     registered without one.
 
     Args:
-        path: A sequence of strings, with each index representing a subcommand.
-        desc: A short description of the command.
+        path: A string or sequence of strings.
+            If it's a sequence, each index represents a subcommand.
+        desc: A short description of the namespace.
           Pulled from docstring if not provided, if the class has one.
         help: Help text to be associated with the namespace.
           Pulled from docstring if not provided, if the class has one.
     """
 
-    def decorator(cls: type):
+    def decorator(cls: T) -> T:
 
-        _validate_command(cls, path)
+        processed_path = _get_command_path(path)
+
+        _validate_command(cls, processed_path)
 
         cmd_desc, cmd_help = _parse_helptext(cls, desc, help)
-        metadata: CommandMetadata = CommandMetadata(tuple(path), cmd_desc, cmd_help)
+        metadata: CommandMetadata = CommandMetadata(processed_path, cmd_desc, cmd_help)
         command_registry[cls] = metadata
         return cls
 
@@ -134,7 +144,7 @@ def namespace(
 
 def module_namespace(
     mod: ModuleType | str,
-    path: Sequence[str],
+    path: Sequence[str] | str,
     *,
     desc: str | None = None,
     help: str | None = None,
@@ -149,7 +159,8 @@ def module_namespace(
 
     Args:
         mod: A module or string module name containing commands
-        path: A sequence of strings, with each index representing a subcommand.
+        path: A string or sequence of strings.
+            If it's a sequence, each index represents a subcommand.
         desc: A short description of the namespace.
           Pulled from docstring if not provided, if the module has one.
         help: Help text to be associated with the namespace.
@@ -160,9 +171,12 @@ def module_namespace(
     except KeyError:
         raise ValueError(f"{mod!r} is not a loaded Python module.") from None
 
-    _validate_command(module, path)
+    processed_path = _get_command_path(path)
+    _validate_command(module, processed_path)
+
     cmd_desc, cmd_help = _parse_helptext(module, desc, help)
-    metadata: CommandMetadata = CommandMetadata(tuple(path), cmd_desc, cmd_help)
+    metadata: CommandMetadata = CommandMetadata(processed_path, cmd_desc, cmd_help)
+
     command_registry[module] = metadata
 
 
@@ -172,7 +186,7 @@ type FunctionOrDescriptor = Callable[..., Any] | classmethod[
 
 
 def command[F: FunctionOrDescriptor](
-    path: Sequence[str],
+    path: Sequence[str] | str,
     *,
     desc: str | None = None,
     help: str | None = None,
@@ -186,7 +200,8 @@ def command[F: FunctionOrDescriptor](
     FoxCLI object to build the command trie.
 
     Args:
-        path: A sequence of strings, where each element represents a subcommand level.
+        path: A string or sequence of strings.
+            If it's a sequence, each index represents a subcommand.
         desc: A short description of the command.
           Pulled from docstring if not provided, if the function has one.
         help: Help text to be associated with the command.
@@ -201,12 +216,13 @@ def command[F: FunctionOrDescriptor](
 
         unwrapped = _unwrap_function(fn)
 
-        _validate_command(unwrapped, path)
+        processed_path = _get_command_path(path)
+        _validate_command(unwrapped, processed_path)
 
         cmd_desc, cmd_help = _parse_helptext(fn, desc, help)
 
         metadata: CommandMetadata = CommandMetadata(
-            tuple(path),
+            processed_path,
             cmd_desc,
             cmd_help,
             frozendict(kwarg_map),
@@ -220,10 +236,13 @@ def command[F: FunctionOrDescriptor](
 
 
 def contains_command(fn: Callable) -> bool:
-    return _unwrap_function(fn) in command_registry
+    try:
+        return _unwrap_function(fn) in command_registry
+    except TypeError:
+        return False
 
 
-def _unwrap_function(fn: FunctionOrDescriptor) -> Callable:
+def _unwrap_function(fn: object) -> Any:
     """Extracts the functions inside of descriptor objects
     (ie: @classmethod, @staticmethod)"""
     unwrapped: Any = fn
@@ -246,14 +265,18 @@ def _unwrap_function(fn: FunctionOrDescriptor) -> Callable:
     return unwrapped
 
 
-def _bind_method(fn: Callable, instance: Any):
-    if not hasattr(fn, "__get__") or instance is None:
-        return fn
+def _bind_method(member: Callable, container: Any):
+    if not hasattr(member, "__get__") or container is None:
+        return member
 
-    cls = instance if isinstance(instance, type) else type(instance)
-    if isinstance(instance, type) and not isinstance(fn, classmethod):
-        return fn
-    return fn.__get__(instance, cls)
+    if isinstance(container, ModuleType):
+        return member
+
+    owner = container if isinstance(container, type) else type(container)
+
+    instance = container if not isinstance(container, type) else None
+
+    return member.__get__(instance, owner)
 
 
 def build_command_trie(command_containers: set[Any]) -> TrieNode:
@@ -272,7 +295,7 @@ def _process_container(container: Any, trie_root: TrieNode) -> None:
         container if isinstance(container, (type, ModuleType)) else type(container)
     )
     if container_class in command_registry:
-        trie_root.add_command_to_trie(None, command_registry[container])
+        trie_root.add_command_to_trie(None, command_registry[container_class])
 
 
 def _process_container_functions(container: Any, trie_root: TrieNode) -> None:

@@ -21,12 +21,14 @@ class DummyClass:
     @staticmethod
     def dummy_staticmethod(): ...
 
+    unhashable_attr = {}  # noqa: RUF012
+
 
 def create_dummy_module() -> ModuleType:
     doc = "i am a dummy module\n\nhello."
     module = ModuleType("dummy_module", doc)
 
-    @ct.command(["module", "dummy"])
+    @ct.command(["dummy"])
     def dummy_module_function(): ...
 
     module.__dict__["dummy_module_function"] = dummy_module_function
@@ -76,8 +78,7 @@ class TestNamespace:
         registry = {}
         monkeypatch.setattr(ct, "command_registry", registry)
 
-        namespace = ct.namespace(["namespace_part_1", "part_2"])
-        namespace(DummyClass)
+        ct.namespace(["namespace_part_1", "part_2"])(DummyClass)
 
         description = "Dummy Description"
         help_text = "Dummy Description\n\nDummy Help"
@@ -123,10 +124,9 @@ class TestCommand:
         preprocessor = [dummy_preprocessor]
         kwarg_map = {"a keyword": "a value"}
 
-        command = ct.command(
-            cmd_path, kwarg_map=kwarg_map, preprocessor_fn=preprocessor
+        ct.command(cmd_path, kwarg_map=kwarg_map, preprocessor_fn=preprocessor)(
+            dummy_function
         )
-        command(dummy_function)
 
         docstr = "some help text\n\nline 3"
         desc = "some help text"
@@ -146,8 +146,7 @@ class TestContainsCommand:
         registry = {}
         monkeypatch.setattr(ct, "command_registry", registry)
 
-        command = ct.command(["dummy", "function"])
-        command(dummy_function)
+        ct.command("dummy-function")(dummy_function)
 
         assert ct.contains_command(dummy_function)
         assert not ct.contains_command(self.dummy_not_in_command_registry)
@@ -247,3 +246,31 @@ class TestTrieNode:
         for k, v in metadata.trienode_properties():
             assert hasattr(node, k)
             assert getattr(node, k) == v
+
+
+class TestProcessContainerFunctions:
+
+    def test_process_container_functions(self, monkeypatch):
+        registry = {}
+        trie = ct.TrieNode()
+
+        monkeypatch.setattr(ct, "command_registry", registry)
+
+        dummy_module = create_dummy_module()
+
+        ct.namespace("class")(DummyClass)
+        ct.command("function")(DummyClass.dummy_method)
+
+        ct._process_container_functions(dummy_module, trie)
+        ct._process_container_functions(DummyClass, trie)
+
+        namespace_node = trie.subcommands.get("class")
+        assert namespace_node
+
+        function_node = namespace_node.subcommands.get("function")
+        assert function_node
+        assert function_node.fn == DummyClass.dummy_method
+
+        function_node = trie.subcommands.get("dummy")
+        assert function_node
+        assert dummy_module.dummy_module_function == function_node.fn
