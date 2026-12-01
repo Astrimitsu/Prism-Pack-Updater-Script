@@ -159,7 +159,7 @@ def module_namespace(
         module = mod if isinstance(mod, ModuleType) else modules[mod]
     except KeyError:
         raise ValueError(f"{mod!r} is not a loaded Python module.") from None
-    
+
     _validate_command(module, path)
     cmd_desc, cmd_help = _parse_helptext(module, desc, help)
     metadata: CommandMetadata = CommandMetadata(tuple(path), cmd_desc, cmd_help)
@@ -268,11 +268,18 @@ def build_command_trie(command_containers: set[Any]) -> TrieNode:
 
 
 def _process_container(container: Any, trie_root: TrieNode) -> None:
-    if container in command_registry:
+    container_class: type | ModuleType = (
+        container if isinstance(container, (type, ModuleType)) else type(container)
+    )
+    if container_class in command_registry:
         trie_root.add_command_to_trie(None, command_registry[container])
 
 
 def _process_container_functions(container: Any, trie_root: TrieNode) -> None:
+    container_class: type | ModuleType = (
+        container if isinstance(container, (type, ModuleType)) else type(container)
+    )
+    container_metadata: CommandMetadata | None = command_registry.get(container_class)
     for _, member in getmembers_static(container, predicate=contains_command):
         fn: Callable = _unwrap_function(member)
 
@@ -280,8 +287,7 @@ def _process_container_functions(container: Any, trie_root: TrieNode) -> None:
 
         bound_fn = _bind_method(member, container)
 
-        if container in command_registry:
-            container_metadata: CommandMetadata = command_registry[container]
+        if container_metadata:
             metadata = replace(metadata, path=container_metadata.path + metadata.path)
 
         trie_root.add_command_to_trie(bound_fn, metadata)
