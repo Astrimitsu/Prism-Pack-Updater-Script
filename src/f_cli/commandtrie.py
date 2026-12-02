@@ -1,5 +1,5 @@
 from collections import defaultdict
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import partial, partialmethod
 from inspect import Signature, getdoc, getmembers_static, signature
@@ -158,7 +158,7 @@ def module_namespace(
     registered without one.
 
     Args:
-        mod: A module or string module name containing commands
+        mod: A module or module name containing commands
         path: A string or sequence of strings.
             If it's a sequence, each index represents a subcommand.
         desc: A short description of the namespace.
@@ -279,7 +279,7 @@ def _bind_method(member: Callable, container: Any):
     return member.__get__(instance, owner)
 
 
-def build_command_trie(command_containers: set[Any]) -> TrieNode:
+def build_command_trie(command_containers: Iterable[Any]) -> TrieNode:
     trie_root: TrieNode = TrieNode()
     for container in command_containers:
         _process_container(container, trie_root)

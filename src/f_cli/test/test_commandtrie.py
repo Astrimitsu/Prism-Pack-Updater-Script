@@ -274,3 +274,33 @@ class TestProcessContainerFunctions:
         function_node = trie.subcommands.get("dummy")
         assert function_node
         assert dummy_module.dummy_module_function == function_node.fn
+
+
+class TestBuildCommandTrie:
+
+    def test_build_command_trie(self, monkeypatch):
+        registry = {}
+        monkeypatch.setattr(ct, "command_registry", registry)
+
+        ct.namespace("class", desc="description")(DummyClass)
+        ct.command("function")(DummyClass.dummy_method)
+
+        dummy_class_instance = DummyClass()
+        dummy_module = create_dummy_module()
+
+        command_objects = [dummy_class_instance, dummy_module]
+
+        trie = ct.build_command_trie(command_objects)
+
+        namespace_node = trie.subcommands.get("class")
+        assert namespace_node
+        assert namespace_node.desc == "description"
+
+        function_node = namespace_node.subcommands.get("function")
+        assert function_node
+        assert function_node.fn == dummy_class_instance.dummy_method
+
+        function_node = trie.subcommands.get("dummy")
+        assert function_node
+        assert dummy_module.dummy_module_function == function_node.fn
+        assert function_node._frozen
