@@ -26,8 +26,8 @@ def get_fn_min_max_positional_args(sig: Signature) -> tuple[int, int | None]:
     return min_args, max_args
 
 
-def get_function_kwargs(sig: Signature) -> dict[object, object]:
-    kwargs: dict[object, object] = {}
+def get_function_kwargs(sig: Signature) -> dict[str | sentinel, object]:
+    kwargs: dict[str | sentinel, object] = {}
     for param_name, param in sig.parameters.items():
         if param.kind in (Parameter.POSITIONAL_OR_KEYWORD, Parameter.KEYWORD_ONLY):
             kwargs[param_name] = param.default
@@ -36,12 +36,10 @@ def get_function_kwargs(sig: Signature) -> dict[object, object]:
     return kwargs
 
 
-def assert_positional_arg_count_within_bounds(sig: Signature, args: Sequence) -> None:
+def assert_positional_arg_count_within_bounds(
+    sig: Signature, args: Sequence[object]
+) -> None:
     arg_count: int = len(args)
     min_args, max_args = get_fn_min_max_positional_args(sig)
-    if arg_count < min_args:
+    if arg_count < min_args or max_args is not None and max_args < arg_count:
         raise InvalidCommandArgCount(error_strings.ERR_INVALID_COMMAND_ARGCOUNT)
-    if max_args is not None and max_args < arg_count:
-        raise InvalidCommandArgCount(error_strings.ERR_INVALID_COMMAND_ARGCOUNT)
-
-
