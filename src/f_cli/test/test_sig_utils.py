@@ -1,8 +1,12 @@
-from inspect import signature
+from inspect import signature, Parameter
 
 import pytest
 
 from f_cli import sig_utils
+
+from f_cli.consts import ANY_KWARGS
+
+from f_cli.exception_classes import InvalidCommandArgCount
 
 
 def fn_with_no_args() -> None:
@@ -49,3 +53,28 @@ class TestMinMaxPositionalArgs:
     )
     def test_get_fn_min_max_positional_args(self, fn, expected):
         assert sig_utils.get_fn_min_max_positional_args(signature(fn)) == expected
+
+
+class TestGetFunctionKwargs:
+
+    @pytest.mark.parametrize(
+        "fn, expected",
+        [
+            (fn_with_no_args, {}),
+            (fn_with_one_arg, {"a": Parameter.empty}),
+            (
+                fn_with_three_args,
+                {"a": Parameter.empty, "b": Parameter.empty, "kw1": Parameter.empty},
+            ),
+            (fn_with_four_args, {"kw1": False, "kw2": None}),
+            (fn_kwargs_only, {ANY_KWARGS: Parameter.empty}),
+        ],
+    )
+    def test_get_function_kwargs(self, fn, expected):
+        assert sig_utils.get_function_kwargs(signature(fn)) == expected
+
+
+class TestAssertPositionArgCountWithinBounds:
+
+    def test_assert_positional_arg_count_within_bounds(self, fn, inbounds, out_of_bounds):
+        assert not pytest.raises(InvalidCommandArgCount)

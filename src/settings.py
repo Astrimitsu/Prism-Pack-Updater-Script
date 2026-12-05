@@ -44,15 +44,14 @@ class Settings:
             return Path(self._config[self.instance].path) / "minecraft" / Path(path)
         raise AttributeError(errors.ERR_INSTANCE_NOT_SET_WHEN_GETTING_PATH)
 
-    @command(("instance", "set"), "instance set <alias>\nSet current instance")
+    @command(["instance", "set"])
     def set_instance(self, alias: str) -> None:
         if not self.instance_exists(alias):
             raise ValueError(errors.ERR_INSTANCE_NONEXISTENT.format(alias))
         self.instance = alias
 
     @command(
-        ("instance", "add"),
-        "instance add <path> [alias]\nAdds a new instance, alias defaults to folder name if not specified. Path must be surrounded by quotes.",
+        ("instance", "add")
     )
     def add_instance(self, path: Path, alias: str | None = None) -> None:
         if not alias:
@@ -68,7 +67,7 @@ class Settings:
         self.dirty = True
 
     @command(
-        ("instance", "remove"), "instance remove <alias>\nRemoves an existing instance"
+        ("instance", "remove")
     )
     def remove_instance(self, alias: str) -> None:
         if not self.instance_exists(alias):

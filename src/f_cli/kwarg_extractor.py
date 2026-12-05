@@ -10,7 +10,7 @@ from .sig_utils import get_function_kwargs
 def extract_kwargs_from_args(
     input_args: Sequence[str], sig: Signature, kwarg_map: Mapping[str, str]
 ) -> tuple[list[str], dict[str, str | bool]]:
-    fn_kwargs: dict[object, object] = get_function_kwargs(sig)
+    fn_kwargs: dict[str | sentinel, object] = get_function_kwargs(sig)
     kwargs: dict[str, str | bool] = {}
     args: list[str] = []
 
@@ -44,13 +44,13 @@ def resolve_param_name(token: str, kwarg_map: Mapping[str, str]) -> str:
     return kwarg_map.get(cleaned_token, cleaned_token)
 
 
-def validate_param_exists(token: str, fn_kwargs: Mapping[object, object]) -> None:
+def validate_param_exists(token: str, fn_kwargs: Mapping[str | sentinel, object]) -> None:
     if ANY_KWARGS not in fn_kwargs and token not in fn_kwargs:
         raise KwargNotFound(error_strings.ERR_KWARG_NOT_FOUND.format(token))
 
 
-def get_kwarg_param_default(token: str, fn_kwargs: Mapping[object, object]) -> object:
-    return fn_kwargs.get(token, fn_kwargs[ANY_KWARGS])
+def get_kwarg_param_default(token: str, fn_kwargs: Mapping[str | sentinel, object]) -> object:
+    return fn_kwargs.get(token, fn_kwargs[ANY_KWARGS]) #this is terrible
 
 
 def consume_kwarg_value(iterator: Iterator, raw_token: str) -> str:
@@ -61,6 +61,6 @@ def consume_kwarg_value(iterator: Iterator, raw_token: str) -> str:
         
     except (StopIteration, ValueError):
         raise InvalidCommandArgCount(
-            error_strings.ERR_MISSING_KWARG_ARGUMENT.format(raw_token)
+            error_strings.ERR_MISSING_KWARG_ARGUMENT.format(raw_token) #error string doesn't match
         )
     return kwarg_value

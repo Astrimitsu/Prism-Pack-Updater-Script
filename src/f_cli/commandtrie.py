@@ -235,22 +235,24 @@ def command[F: FunctionOrDescriptor](
     return decorator
 
 
-def contains_command(fn: Callable) -> bool:
+def contains_command(obj: object) -> bool:
+    if isinstance(obj, (type, ModuleType)):
+        return False
     try:
-        return _unwrap_function(fn) in command_registry
+        return _unwrap_function(obj) in command_registry
     except TypeError:
         return False
 
 
-def _unwrap_function(fn: object) -> Any:
+def _unwrap_function(obj: object) -> Any:
     """Extracts the functions inside of descriptor objects
     (ie: @classmethod, @staticmethod)"""
-    unwrapped: Any = fn
+    unwrapped: Any = obj
     seen = set()
 
     while True:
         if id(unwrapped) in seen:
-            raise ValueError(f"Circular reference detected while unwrapping {fn!r}")
+            raise ValueError(f"Circular reference detected while unwrapping {obj!r}")
         seen.add(id(unwrapped))
 
         if hasattr(unwrapped, "__func__"):
@@ -265,7 +267,7 @@ def _unwrap_function(fn: object) -> Any:
     return unwrapped
 
 
-def _bind_method(member: Callable, container: Any):
+def _bind_method(member: FunctionOrDescriptor, container: Any) -> Any:
     if not hasattr(member, "__get__") or container is None:
         return member
 
