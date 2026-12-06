@@ -1,11 +1,9 @@
-from inspect import signature, Parameter
+from inspect import Parameter, signature
 
 import pytest
 
 from f_cli import sig_utils
-
 from f_cli.consts import ANY_KWARGS
-
 from f_cli.exception_classes import InvalidCommandArgCount
 
 
@@ -74,7 +72,26 @@ class TestGetFunctionKwargs:
         assert sig_utils.get_function_kwargs(signature(fn)) == expected
 
 
-class TestAssertPositionArgCountWithinBounds:
+class TestAssertPositionalArgCountWithinBounds:
 
-    def test_assert_positional_arg_count_within_bounds(self, fn, inbounds, out_of_bounds):
-        assert not pytest.raises(InvalidCommandArgCount)
+    @pytest.mark.parametrize("fn, args", [
+        (fn_with_no_args, ()),
+        (fn_with_one_arg, (0,)),
+        (fn_with_three_args, tuple(range(2))),
+        (fn_with_four_args, tuple(range(20))),
+        (fn_optional_positional, tuple(range(2)))
+    ])
+    def test_within_bounds(self, fn, args):
+        sig_utils.assert_positional_arg_count_within_bounds(signature(fn), args)
+
+
+    @pytest.mark.parametrize("fn, args", [
+        (fn_with_no_args, (0,)),
+        (fn_with_one_arg, ()),
+        (fn_kwargs_only, (1,)),
+        (fn_with_two_args, tuple(range(3))),
+        (fn_with_four_args, ())
+    ])
+    def test_out_of_bounds(self, fn, args):
+        with pytest.raises(InvalidCommandArgCount):
+            sig_utils.assert_positional_arg_count_within_bounds(signature(fn), args) 

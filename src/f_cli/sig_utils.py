@@ -37,9 +37,9 @@ def get_function_kwargs(sig: Signature) -> dict[str | sentinel, object]:
 
 
 def assert_positional_arg_count_within_bounds(
-    sig: Signature, args: Sequence[object]
+    sig: Signature, positional_args: Sequence[object]
 ) -> None:
-    arg_count: int = len(args)
+    arg_count: int = len(positional_args)
     min_args, max_args = get_fn_min_max_positional_args(sig)
     if arg_count < min_args or max_args is not None and max_args < arg_count:
         raise InvalidCommandArgCount(error_strings.ERR_INVALID_COMMAND_ARGCOUNT)
