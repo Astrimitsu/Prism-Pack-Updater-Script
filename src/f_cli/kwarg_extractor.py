@@ -36,7 +36,14 @@ def extract_kwargs_from_args(
 
 
 def is_kwarg(token: str) -> bool:
-    return token.startswith("-") and not token.startswith("---")
+    if not token.startswith("-") or token.startswith("---"):
+        return False
+
+    cleaned = token.lstrip("-")
+    if not cleaned:
+        return False
+
+    return not cleaned[0].isdigit()
 
 
 def resolve_param_name(token: str, kwarg_map: Mapping[str, str]) -> str:
@@ -44,23 +51,32 @@ def resolve_param_name(token: str, kwarg_map: Mapping[str, str]) -> str:
     return kwarg_map.get(cleaned_token, cleaned_token)
 
 
-def validate_param_exists(token: str, fn_kwargs: Mapping[str | sentinel, object]) -> None:
+def validate_param_exists(
+    token: str, fn_kwargs: Mapping[str | sentinel, object]
+) -> None:
     if ANY_KWARGS not in fn_kwargs and token not in fn_kwargs:
         raise KwargNotFound(error_strings.ERR_KWARG_NOT_FOUND.format(token))
 
 
-def get_kwarg_param_default(token: str, fn_kwargs: Mapping[str | sentinel, object]) -> object:
-    return fn_kwargs.get(token, fn_kwargs[ANY_KWARGS]) #this is terrible
-
+def get_kwarg_param_default(
+    param_name: str, fn_kwargs: Mapping[str | sentinel, object]
+) -> object:
+    if param_name in fn_kwargs:
+        return fn_kwargs[param_name]
+    elif ANY_KWARGS in fn_kwargs:
+        return fn_kwargs[ANY_KWARGS]
+    raise ValueError(f"Nonexistent kwarg passed through validation: {param_name}")
 
 def consume_kwarg_value(iterator: Iterator, raw_token: str) -> str:
     try:
         kwarg_value = next(iterator)
         if is_kwarg(kwarg_value):
             raise ValueError
-        
+
     except (StopIteration, ValueError):
         raise InvalidCommandArgCount(
-            error_strings.ERR_MISSING_KWARG_ARGUMENT.format(raw_token) #error string doesn't match
+            error_strings.ERR_MISSING_KWARG_ARGUMENT.format(
+                raw_token
+            )  # error string doesn't match
         )
     return kwarg_value
